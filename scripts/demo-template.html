@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secret Sweeper — scan, rotate, clean, prevent</title>
+<meta name="description" content="100% local secret sweep for solo and AI-built apps: find leaked keys, get a rotate-first list with provider links, download cleaned files and a prevention pack. Nothing leaves your browser.">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #0b1020; color: #e6e9f5; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 30px; margin: 0 0 6px; }
+  .sub { color: #a7b0d0; margin: 0 0 18px; line-height: 1.5; }
+  .local { background: #0f2a1e; border: 1px solid #1f6f4a; color: #b9f0d4; border-radius: 10px; padding: 10px 14px; font-size: 14px; margin-bottom: 18px; }
+  .card { background: #121a33; border: 1px solid #24305a; border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+  label { font-weight: 600; display: block; margin-bottom: 8px; }
+  textarea { width: 100%; min-height: 170px; background: #0b1020; color: #e6e9f5; border: 1px solid #2b3a6b; border-radius: 10px; padding: 10px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  input[type="text"] { width: 100%; background: #0b1020; color: #e6e9f5; border: 1px solid #2b3a6b; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; align-items: center; }
+  button { background: #3b5bdb; color: #fff; border: 0; border-radius: 9px; padding: 10px 16px; font-weight: 600; cursor: pointer; }
+  button.secondary { background: #1c2747; color: #cdd6f4; border: 1px solid #2b3a6b; }
+  button:hover { filter: brightness(1.12); }
+  .hint { color: #8b96bd; font-size: 13px; }
+  .counts { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 14px; }
+  .pill { border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 700; border: 1px solid #2b3a6b; background: #1c2747; }
+  .pill.critical { background: #4a1220; border-color: #8f2438; color: #ffb3c1; }
+  .pill.high { background: #4a2a12; border-color: #8f5a24; color: #ffd8a8; }
+  .pill.medium { background: #3d3a12; border-color: #7a7524; color: #f0e6a8; }
+  .pill.review { background: #1c2f47; border-color: #2b5a8f; color: #a8d8ff; }
+  .pill.info { background: #12352a; border-color: #1f6f4a; color: #b9f0d4; }
+  .finding { border: 1px solid #24305a; border-left: 5px solid #3b5bdb; border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; background: #0e1530; }
+  .finding.critical { border-left-color: #e0314f; }
+  .finding.high { border-left-color: #f08c00; }
+  .finding.medium { border-left-color: #d8c400; }
+  .finding.review { border-left-color: #339af0; }
+  .finding.info { border-left-color: #2fbf71; }
+  .finding h3 { margin: 0 0 6px; font-size: 16px; }
+  .meta { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; color: #a7b0d0; margin-bottom: 8px; word-break: break-all; }
+  .finding p { margin: 6px 0; line-height: 1.5; font-size: 14px; }
+  .finding a { color: #7aa2ff; }
+  .ignored { font-size: 13.5px; color: #a7b0d0; line-height: 1.6; }
+  .ignored li { margin-bottom: 4px; word-break: break-all; }
+  .downloads button { margin: 0 8px 8px 0; }
+  .clean-msg { background: #0f2a1e; border: 1px solid #1f6f4a; border-radius: 10px; padding: 14px; color: #b9f0d4; }
+  footer { color: #8b96bd; font-size: 13px; margin-top: 26px; line-height: 1.6; }
+  footer a { color: #7aa2ff; }
+  code { background: #1c2747; padding: 1px 5px; border-radius: 5px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🧹 Secret Sweeper</h1>
+  <p class="sub">Most scanners stop at “found a key.” Secret Sweeper finishes the job: a <strong>rotate-first list</strong> with provider console links, a <strong>cleaned copy</strong> of each affected file, and a <strong>prevention pack</strong> (.gitignore, .env.example, pre-commit, GitHub Actions) — built for the moment before you share a ZIP, paste a config, or make a repo public.</p>
+  <div class="local">🔒 <strong>100% local.</strong> Your files are scanned in this tab only — no uploads, no network calls with your content, no live key testing (sending a found key to its provider would itself be a leak), no storage. Full secret values are never shown, only masked previews.</div>
+
+  <div class="card">
+    <label for="pasteName">Paste code or a config</label>
+    <input type="text" id="pasteName" value="pasted-file.js" aria-label="File name for pasted content">
+    <textarea id="paste" placeholder="Paste a file here — a config, a .env, a wrangler.toml, a chat log…"></textarea>
+    <div class="row">
+      <button id="scanPaste">Sweep pasted text</button>
+      <button class="secondary" id="sampleLeaky">Load leaky sample</button>
+      <button class="secondary" id="sampleClean">Load clean sample</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <label for="files">…or sweep files / a ZIP from your device</label>
+    <input type="file" id="files" multiple>
+    <div class="row">
+      <button id="scanFiles">Sweep selected files</button>
+      <span class="hint">ZIPs are unpacked in your browser (max 200 files, 10 MB unpacked). Binary files are skipped.</span>
+    </div>
+    <p class="hint" id="fileStatus"></p>
+  </div>
+
+  <div id="results"></div>
+
+  <footer>
+    Secret Sweeper covers the <em>pre-share sweep</em>: find, rotate, clean, prevent. For git-history scanning and CI enforcement use <a href="https://github.com/gitleaks/gitleaks">gitleaks</a>, <a href="https://github.com/trufflesecurity/trufflehog">TruffleHog</a>, or GitHub secret scanning — the prevention pack wires gitleaks in for you.<br>
+    CLI: <code>node secret-sweeper.mjs &lt;paths…&gt; [--json] [--clean dir] [--pack dir]</code> · MIT licensed · <a href="https://github.com/noctsaku/secret-sweeper">Source on GitHub</a>
+  </footer>
+</div>
+
+<script>
+/*__SECRET_SWEEPER_CORE__*/
+</script>
+<script>
+(function () {
+  const core = SecretSweeperCore;
+  const $ = (id) => document.getElementById(id);
+  let lastEntries = [];
+  let lastResult = null;
+
+  // Sample secrets are stored reversed and assembled at runtime, so this page
+  // itself contains no valid-shaped credential.
+  const rev = (s) => s.split("").reverse().join("");
+  const S = {
+    stripe: rev("f5E3dB9aC2olYKvZe2Kx7H15_evil_ks"),
+    gh: rev("8r7Q6p5O4n3M2l1K0j9I8h7G6f5E4d3C2b1A_phg"),
+    google: rev("vutsrqponmlkjihgfedcba0987654321DySazIA"),
+    dbpass: rev("dr0wssaPt3rc3S"),
+    jwtSvc: rev("c2lnbmF0dXJl") // placeholder replaced below
+  };
+  function fakeJwt(role) {
+    const b64 = (o) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    return b64({ alg: "HS256", typ: "JWT" }) + "." + b64({ role: role, iss: "supabase" }) + "." + rev("erutangis");
+  }
+
+  $("sampleLeaky").addEventListener("click", () => {
+    $("pasteName").value = "src/config.js";
+    $("paste").value = [
+      "// TODO: move these to env before launch",
+      'const stripeKey = "' + S.stripe + '";',
+      'const ghToken = "' + S.gh + '";',
+      'const supabaseService = "' + fakeJwt("service_role") + '";',
+      'const firebaseConfig = { apiKey: "' + S.google + '", authDomain: "demo.firebaseapp.com" };',
+      'const db = "postgres://appuser:' + S.dbpass + '@db.internal:5432/app";',
+      'const sessionId = "550e8400-e29b-41d4-a716-446655440000";',
+      'const apiKey = "your_api_key_here";'
+    ].join("\n");
+  });
+  $("sampleClean").addEventListener("click", () => {
+    $("pasteName").value = "src/clean.js";
+    $("paste").value = [
+      "const stripeKey = process.env.STRIPE_SECRET_KEY;",
+      "const ghToken = process.env.GITHUB_TOKEN;",
+      'const sessionId = "550e8400-e29b-41d4-a716-446655440000";',
+      'console.log("ready");'
+    ].join("\n");
+  });
+
+  function download(name, text) {
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name.split("/").pop();
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function render(entries) {
+    lastEntries = entries;
+    const result = core.scanFiles(entries);
+    lastResult = result;
+    const el = $("results");
+    const c = result.counts;
+    let html = '<div class="card"><h2 style="margin-top:0">Sweep result</h2>';
+    html += '<div class="counts">' +
+      ["critical", "high", "medium", "review", "info"].map((s) => '<span class="pill ' + s + '">' + c[s] + " " + s + "</span>").join("") +
+      "</div>";
+    if (result.findings.length === 0) {
+      html += '<div class="clean-msg">✅ No secrets found in ' + entries.length + ' file(s). Clean to share — before making a repo public, also scan its git history with gitleaks (the prevention pack below sets that up).</div>';
+    } else {
+      html += "<p><strong>Rotate in this order</strong> — live production credentials first. Cleaning a file does not un-leak a value; rotation is step one.</p>";
+      result.findings.forEach((f, i) => {
+        html += '<div class="finding ' + f.severity + '"><h3>' + (i + 1) + ". [" + f.severity.toUpperCase() + "] " + esc(f.kind) + "</h3>";
+        html += '<div class="meta">' + esc(f.file) + ":" + f.line + " · value " + esc(f.masked) + " · env " + esc(f.envName) + "</div>";
+        html += "<p><strong>Rotate:</strong> " + esc(f.rotateSteps) + (f.rotateUrl ? ' <a href="' + esc(f.rotateUrl) + '" target="_blank" rel="noopener">Open provider console ↗</a>' : "") + "</p>";
+        html += "<p><strong>Fix:</strong> " + esc(f.fix) + "</p></div>";
+      });
+    }
+    if (result.ignored.length) {
+      html += "<h3>Ignored, with reasons (" + result.ignored.length + ")</h3><ul class=\"ignored\">";
+      result.ignored.slice(0, 40).forEach((ig) => {
+        html += "<li>" + esc(ig.file) + ":" + ig.line + " " + esc(ig.masked) + " — " + esc(ig.reason) + "</li>";
+      });
+      html += "</ul>";
+    }
+    html += '<div class="downloads"><h3>Downloads</h3>';
+    entries.forEach((e) => {
+      const r = result.byFile.get(e.file);
+      if (r && r.findings.some((f) => f.severity !== "info")) {
+        html += '<button class="secondary" data-clean="' + esc(e.file) + '">Cleaned copy: ' + esc(e.file.split("/").pop()) + "</button>";
+      }
+    });
+    html += '<button class="secondary" data-pack=".gitignore.additions">.gitignore additions</button>';
+    html += '<button class="secondary" data-pack=".env.example">.env.example</button>';
+    html += '<button class="secondary" data-pack=".pre-commit-config.yaml">pre-commit config</button>';
+    html += '<button class="secondary" data-pack=".github/workflows/secret-sweep.yml">GitHub Actions workflow</button>';
+    html += '<button class="secondary" data-report="1">JSON report (masked)</button>';
+    html += "</div></div>";
+    el.innerHTML = html;
+    el.querySelectorAll("[data-clean]").forEach((b) => b.addEventListener("click", () => {
+      const e = lastEntries.find((x) => x.file === b.getAttribute("data-clean"));
+      const r = lastResult.byFile.get(e.file);
+      download(e.file, core.redactText(e.text, r.findings));
+    }));
+    el.querySelectorAll("[data-pack]").forEach((b) => b.addEventListener("click", () => {
+      const pack = core.buildPreventionPack(lastResult);
+      download(b.getAttribute("data-pack"), pack[b.getAttribute("data-pack")]);
+    }));
+    el.querySelectorAll("[data-report]").forEach((b) => b.addEventListener("click", () => {
+      download("secret-sweeper-report.json", JSON.stringify(core.buildReport(lastResult), null, 2));
+    }));
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  $("scanPaste").addEventListener("click", () => {
+    const name = $("pasteName").value.trim() || "pasted-file.txt";
+    render([{ file: name, text: $("paste").value }]);
+  });
+
+  const BINARY_EXT = /\.(png|jpe?g|gif|webp|ico|pdf|gz|tar|mp4|mp3|wav|woff2?|ttf|otf|exe|dll|so|dylib|class|jar|wasm|bin|dat)$/i;
+  const MAX_FILES = 200;
+  const MAX_TOTAL = 10 * 1024 * 1024;
+  const MAX_ONE = 2 * 1024 * 1024;
+
+  async function readZip(file) {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    // Find End Of Central Directory
+    let eocd = -1;
+    for (let i = buf.length - 22; i >= 0 && i >= buf.length - 22 - 65536; i--) {
+      if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error("not a ZIP file");
+    const count = view.getUint16(eocd + 10, true);
+    let off = view.getUint32(eocd + 16, true);
+    const entries = [];
+    let total = 0;
+    const dec = new TextDecoder();
+    for (let n = 0; n < count && entries.length < MAX_FILES; n++) {
+      if (view.getUint32(off, true) !== 0x02014b50) break;
+      const method = view.getUint16(off + 10, true);
+      const compSize = view.getUint32(off + 20, true);
+      const uncompSize = view.getUint32(off + 24, true);
+      const nameLen = view.getUint16(off + 28, true);
+      const extraLen = view.getUint16(off + 30, true);
+      const commentLen = view.getUint16(off + 32, true);
+      const localOff = view.getUint32(off + 42, true);
+      const name = dec.decode(buf.subarray(off + 46, off + 46 + nameLen));
+      off += 46 + nameLen + extraLen + commentLen;
+      if (name.endsWith("/") || name.includes("..") || name.startsWith("/") || BINARY_EXT.test(name)) continue;
+      if (uncompSize > MAX_ONE || total + uncompSize > MAX_TOTAL) continue;
+      const lNameLen = view.getUint16(localOff + 26, true);
+      const lExtraLen = view.getUint16(localOff + 28, true);
+      const dataStart = localOff + 30 + lNameLen + lExtraLen;
+      const comp = buf.subarray(dataStart, dataStart + compSize);
+      let text;
+      if (method === 0) {
+        text = dec.decode(comp);
+      } else if (method === 8) {
+        const stream = new DecompressionStream("deflate-raw");
+        const out = await new Response(new Blob([comp]).stream().pipeThrough(stream)).arrayBuffer();
+        if (out.byteLength > MAX_ONE) continue;
+        text = dec.decode(out);
+      } else continue;
+      if (text.includes("\u0000")) continue;
+      total += text.length;
+      entries.push({ file: name, text });
+    }
+    return entries;
+  }
+
+  $("scanFiles").addEventListener("click", async () => {
+    const files = [...$("files").files];
+    if (!files.length) { $("fileStatus").textContent = "Choose at least one file first."; return; }
+    $("fileStatus").textContent = "Reading locally…";
+    const entries = [];
+    let skipped = 0;
+    try {
+      for (const f of files.slice(0, MAX_FILES)) {
+        if (/\.zip$/i.test(f.name)) {
+          entries.push(...await readZip(f));
+        } else if (BINARY_EXT.test(f.name) || f.size > MAX_ONE) {
+          skipped++;
+        } else {
+          const text = await f.text();
+          if (text.includes("\u0000")) { skipped++; continue; }
+          entries.push({ file: f.name, text });
+        }
+      }
+      $("fileStatus").textContent = "Swept " + entries.length + " file(s)" + (skipped ? ", skipped " + skipped + " binary/oversized" : "") + ". Nothing was uploaded.";
+      if (entries.length) render(entries);
+    } catch (e) {
+      $("fileStatus").textContent = "Could not read that file: " + e.message;
+    }
+  });
+})();
+</script>
+</body>
+</html>
