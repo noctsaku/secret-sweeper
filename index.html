@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secret Sweeper — scan, rotate, clean, prevent</title>
+<meta name="description" content="100% local secret sweep for solo and AI-built apps: find leaked keys, get a rotate-first list with provider links, download cleaned files and a prevention pack. Nothing leaves your browser.">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #0b1020; color: #e6e9f5; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 30px; margin: 0 0 6px; }
+  .sub { color: #a7b0d0; margin: 0 0 18px; line-height: 1.5; }
+  .local { background: #0f2a1e; border: 1px solid #1f6f4a; color: #b9f0d4; border-radius: 10px; padding: 10px 14px; font-size: 14px; margin-bottom: 18px; }
+  .card { background: #121a33; border: 1px solid #24305a; border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+  label { font-weight: 600; display: block; margin-bottom: 8px; }
+  textarea { width: 100%; min-height: 170px; background: #0b1020; color: #e6e9f5; border: 1px solid #2b3a6b; border-radius: 10px; padding: 10px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  input[type="text"] { width: 100%; background: #0b1020; color: #e6e9f5; border: 1px solid #2b3a6b; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; align-items: center; }
+  button { background: #3b5bdb; color: #fff; border: 0; border-radius: 9px; padding: 10px 16px; font-weight: 600; cursor: pointer; }
+  button.secondary { background: #1c2747; color: #cdd6f4; border: 1px solid #2b3a6b; }
+  button:hover { filter: brightness(1.12); }
+  .hint { color: #8b96bd; font-size: 13px; }
+  .counts { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 14px; }
+  .pill { border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 700; border: 1px solid #2b3a6b; background: #1c2747; }
+  .pill.critical { background: #4a1220; border-color: #8f2438; color: #ffb3c1; }
+  .pill.high { background: #4a2a12; border-color: #8f5a24; color: #ffd8a8; }
+  .pill.medium { background: #3d3a12; border-color: #7a7524; color: #f0e6a8; }
+  .pill.review { background: #1c2f47; border-color: #2b5a8f; color: #a8d8ff; }
+  .pill.info { background: #12352a; border-color: #1f6f4a; color: #b9f0d4; }
+  .finding { border: 1px solid #24305a; border-left: 5px solid #3b5bdb; border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; background: #0e1530; }
+  .finding.critical { border-left-color: #e0314f; }
+  .finding.high { border-left-color: #f08c00; }
+  .finding.medium { border-left-color: #d8c400; }
+  .finding.review { border-left-color: #339af0; }
+  .finding.info { border-left-color: #2fbf71; }
+  .finding h3 { margin: 0 0 6px; font-size: 16px; }
+  .meta { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; color: #a7b0d0; margin-bottom: 8px; word-break: break-all; }
+  .finding p { margin: 6px 0; line-height: 1.5; font-size: 14px; }
+  .finding a { color: #7aa2ff; }
+  .ignored { font-size: 13.5px; color: #a7b0d0; line-height: 1.6; }
+  .ignored li { margin-bottom: 4px; word-break: break-all; }
+  .downloads button { margin: 0 8px 8px 0; }
+  .clean-msg { background: #0f2a1e; border: 1px solid #1f6f4a; border-radius: 10px; padding: 14px; color: #b9f0d4; }
+  footer { color: #8b96bd; font-size: 13px; margin-top: 26px; line-height: 1.6; }
+  footer a { color: #7aa2ff; }
+  code { background: #1c2747; padding: 1px 5px; border-radius: 5px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🧹 Secret Sweeper</h1>
+  <p class="sub">Most scanners stop at “found a key.” Secret Sweeper finishes the job: a <strong>rotate-first list</strong> with provider console links, a <strong>cleaned copy</strong> of each affected file, and a <strong>prevention pack</strong> (.gitignore, .env.example, pre-commit, GitHub Actions) — built for the moment before you share a ZIP, paste a config, or make a repo public.</p>
+  <div class="local">🔒 <strong>100% local.</strong> Your files are scanned in this tab only — no uploads, no network calls with your content, no live key testing (sending a found key to its provider would itself be a leak), no storage. Full secret values are never shown, only masked previews.</div>
+
+  <div class="card">
+    <label for="pasteName">Paste code or a config</label>
+    <input type="text" id="pasteName" value="pasted-file.js" aria-label="File name for pasted content">
+    <textarea id="paste" placeholder="Paste a file here — a config, a .env, a wrangler.toml, a chat log…"></textarea>
+    <div class="row">
+      <button id="scanPaste">Sweep pasted text</button>
+      <button class="secondary" id="sampleLeaky">Load leaky sample</button>
+      <button class="secondary" id="sampleClean">Load clean sample</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <label for="files">…or sweep files / a ZIP from your device</label>
+    <input type="file" id="files" multiple>
+    <div class="row">
+      <button id="scanFiles">Sweep selected files</button>
+      <span class="hint">ZIPs are unpacked in your browser (max 200 files, 10 MB unpacked). Binary files are skipped.</span>
+    </div>
+    <p class="hint" id="fileStatus"></p>
+  </div>
+
+  <div id="results"></div>
+
+  <footer>
+    Secret Sweeper covers the <em>pre-share sweep</em>: find, rotate, clean, prevent. For git-history scanning and CI enforcement use <a href="https://github.com/gitleaks/gitleaks">gitleaks</a>, <a href="https://github.com/trufflesecurity/trufflehog">TruffleHog</a>, or GitHub secret scanning — the prevention pack wires gitleaks in for you.<br>
+    CLI: <code>node secret-sweeper.mjs &lt;paths…&gt; [--json] [--clean dir] [--pack dir]</code> · MIT licensed · <a href="https://github.com/noctsaku/secret-sweeper">Source on GitHub</a>
+  </footer>
+</div>
+
+<script>
+// Pure, dependency-free core shared by the CLI and the offline browser demo.
+// No Node APIs in here — the demo embeds this exact block.
+
+const SEVERITY_ORDER = { critical: 0, high: 1, medium: 2, review: 3, info: 4 };
+
+const PROVIDERS = {
+  github: {
+    label: "GitHub token",
+    envName: "GITHUB_TOKEN",
+    rotateUrl: "https://github.com/settings/tokens",
+    rotateSteps: "GitHub → Settings → Developer settings → Personal access tokens → delete this token, then create a new one with the smallest scope you need.",
+  },
+  aws: {
+    label: "AWS access key",
+    envName: "AWS_ACCESS_KEY_ID",
+    rotateUrl: "https://console.aws.amazon.com/iam/",
+    rotateSteps: "AWS Console → IAM → Users → Security credentials → deactivate this access key, create a new one, update your app, then delete the old key.",
+  },
+  stripe: {
+    label: "Stripe key",
+    envName: "STRIPE_SECRET_KEY",
+    rotateUrl: "https://dashboard.stripe.com/apikeys",
+    rotateSteps: "Stripe Dashboard → Developers → API keys → Roll key. Rolling expires the old key after a grace window you choose.",
+  },
+  cloudflare: {
+    label: "Cloudflare API token",
+    envName: "CLOUDFLARE_API_TOKEN",
+    rotateUrl: "https://dash.cloudflare.com/profile/api-tokens",
+    rotateSteps: "Cloudflare Dashboard → My Profile → API Tokens → Roll this token (or delete it and create a new one scoped to only the zones/permissions you need).",
+  },
+  supabase: {
+    label: "Supabase key",
+    envName: "SUPABASE_SERVICE_ROLE_KEY",
+    rotateUrl: "https://supabase.com/dashboard",
+    rotateSteps: "Supabase Dashboard → your project → Project Settings → API → reset the service_role secret. Note: resetting also changes the anon key — update both everywhere.",
+  },
+  google: {
+    label: "Google API key",
+    envName: "GOOGLE_API_KEY",
+    rotateUrl: "https://console.cloud.google.com/apis/credentials",
+    rotateSteps: "Google Cloud Console → APIs & Services → Credentials → regenerate this key, and add API + application restrictions so a leaked copy is useless.",
+  },
+  firebase: {
+    label: "Firebase web config",
+    envName: "FIREBASE_API_KEY",
+    rotateUrl: "https://console.cloud.google.com/apis/credentials",
+    rotateSteps: "No rotation needed for the web apiKey itself — it only identifies your Firebase project. Protect data with Firestore/Storage security rules and App Check instead.",
+  },
+  openai: {
+    label: "OpenAI API key",
+    envName: "OPENAI_API_KEY",
+    rotateUrl: "https://platform.openai.com/api-keys",
+    rotateSteps: "OpenAI Platform → API keys → revoke this key, then create a new one. Check Usage for calls you do not recognise.",
+  },
+  anthropic: {
+    label: "Anthropic API key",
+    envName: "ANTHROPIC_API_KEY",
+    rotateUrl: "https://console.anthropic.com/settings/keys",
+    rotateSteps: "Anthropic Console → Settings → API keys → delete this key and create a new one. Check usage for calls you do not recognise.",
+  },
+  slack: {
+    label: "Slack token / webhook",
+    envName: "SLACK_TOKEN",
+    rotateUrl: "https://api.slack.com/apps",
+    rotateSteps: "Slack API → Your Apps → your app → OAuth & Permissions (or Incoming Webhooks) → revoke/regenerate the token or webhook URL.",
+  },
+  discord: {
+    label: "Discord webhook",
+    envName: "DISCORD_WEBHOOK_URL",
+    rotateUrl: "https://discord.com/developers/applications",
+    rotateSteps: "Discord → Server Settings → Integrations → Webhooks → delete this webhook and create a new one. Anyone with the URL can post to your channel.",
+  },
+  "private-key": {
+    label: "Private key",
+    envName: "PRIVATE_KEY",
+    rotateUrl: null,
+    rotateSteps: "Treat this key as compromised: generate a new key pair, deploy the new public key everywhere the old one was trusted, then remove the old public key. Never reuse this private key.",
+  },
+  "connection-string": {
+    label: "Database / service connection string",
+    envName: "DATABASE_URL",
+    rotateUrl: null,
+    rotateSteps: "Change the password in the database/service first, then update the connection string everywhere it is used. Until the password changes, anyone with this string has full access.",
+  },
+  jwt: {
+    label: "JSON Web Token (JWT)",
+    envName: "JWT_TOKEN",
+    rotateUrl: null,
+    rotateSteps: "If this is a live session/service token, revoke it at the issuer and rotate the signing secret if it may have leaked with it.",
+  },
+  generic: {
+    label: "Possible secret (context match)",
+    envName: "SECRET_VALUE",
+    rotateUrl: null,
+    rotateSteps: "Find where this value was issued, rotate/revoke it there first, then move the new value into an environment variable or secret manager.",
+  },
+};
+
+function maskSecret(value) {
+  if (!value) return "";
+  if (value.length <= 8) return value.slice(0, 2) + "…";
+  return value.slice(0, 4) + "…" + value.slice(-2);
+}
+
+function shannonEntropy(str) {
+  if (!str) return 0;
+  const freq = new Map();
+  for (const ch of str) freq.set(ch, (freq.get(ch) || 0) + 1);
+  let h = 0;
+  for (const n of freq.values()) {
+    const p = n / str.length;
+    h -= p * Math.log2(p);
+  }
+  return h;
+}
+
+function charClasses(str) {
+  let n = 0;
+  if (/[a-z]/.test(str)) n++;
+  if (/[A-Z]/.test(str)) n++;
+  if (/[0-9]/.test(str)) n++;
+  if (/[^A-Za-z0-9]/.test(str)) n++;
+  return n;
+}
+
+const PLACEHOLDER_PATTERNS = [
+  /your[_-]?(api[_-]?key|secret|token|password|key|value)/i,
+  /^(x{3,}|\*{3,}|\.{3,}|-{3,})$/i,
+  /change[_-]?me/i,
+  /placeholder/i,
+  /^(example|sample|demo|test|fake|dummy|todo|none|null|undefined|redacted|insert|replace)/i,
+  /^<[^>]+>$/,
+  /^\$\{[^}]+\}$/,
+  /^(process\.env|os\.environ|import\.meta\.env|Deno\.env)/,
+  /^(true|false|yes|no|on|off)$/i,
+  /example\.(com|org|net)/i,
+];
+
+function isPlaceholder(value) {
+  const v = String(value).trim();
+  if (!v) return true;
+  return PLACEHOLDER_PATTERNS.some((re) => re.test(v));
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HEX_HASH_RE = /^[0-9a-f]{32,128}$/i;
+
+function trapReason(name, value) {
+  if (UUID_RE.test(value)) return "UUID — an identifier, not a secret";
+  if (/^sha(1|256|384|512)-/i.test(value)) return "integrity hash (lockfile/checksum), not a secret";
+  if (HEX_HASH_RE.test(value) && /(sha|hash|checksum|integrity|digest|commit|etag)/i.test(name || ""))
+    return "hex hash in a hash/checksum field, not a secret";
+  if (isPlaceholder(value)) return "placeholder value, not a real secret";
+  return null;
+}
+
+function isFixturePath(file) {
+  const f = String(file).replace(/\\/g, "/");
+  return /(^|\/)(test|tests|__tests__|fixtures?|examples?|spec|samples?)(\/|$)/i.test(f) ||
+    /\.(test|spec)\.[a-z]+$/i.test(f) ||
+    /_test\.[a-z]+$/i.test(f);
+}
+
+function isLockfile(file) {
+  return /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|composer\.lock|Cargo\.lock|Gemfile\.lock|poetry\.lock)$/i.test(String(file));
+}
+
+function fileKind(file) {
+  const f = String(file).toLowerCase();
+  if (/(^|\/)\.env(\.|$)/.test(f) || f.endsWith(".env")) return "env";
+  if (f.endsWith("wrangler.toml")) return "wrangler";
+  if (/\.(m?js|cjs|jsx|ts|tsx|mts|cts)$/.test(f)) return "js";
+  if (/\.(json|jsonc)$/.test(f)) return "json";
+  if (/\.(ya?ml)$/.test(f)) return "yaml";
+  if (/\.toml$/.test(f)) return "toml";
+  if (/\.(py)$/.test(f)) return "python";
+  if (/\.(html?|txt|md|log|sh|bash|zsh|ini|cfg|conf|xml|php|rb|go|java|kt|swift|rs|cs)$/.test(f)) return "text";
+  return "text";
+}
+
+function toEnvName(raw, fallback) {
+  const cleaned = String(raw || "")
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/[^A-Za-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .toUpperCase();
+  if (cleaned.length >= 3) return cleaned;
+  return fallback || "SECRET_VALUE";
+}
+
+function decodeJwtPayload(token) {
+  try {
+    const part = token.split(".")[1];
+    if (!part) return null;
+    let b64 = part.replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4) b64 += "=";
+    let json;
+    if (typeof atob === "function") {
+      json = decodeURIComponent(escape(atob(b64)));
+    } else if (typeof Buffer !== "undefined") {
+      json = Buffer.from(b64, "base64").toString("utf8");
+    } else return null;
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+}
+
+// Provider signature detectors. Each returns partial findings for one match.
+const SIGNATURES = [
+  {
+    id: "private-key",
+    re: /-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----/g,
+    classify: () => ({ provider: "private-key", severity: "critical", envName: "PRIVATE_KEY", kind: "Private key block" }),
+  },
+  {
+    id: "github-fine-grained",
+    re: /\bgithub_pat_[A-Za-z0-9_]{22,255}\b/g,
+    classify: () => ({ provider: "github", severity: "high", envName: "GITHUB_TOKEN", kind: "GitHub fine-grained personal access token (scoped, but still a live credential)" }),
+  },
+  {
+    id: "github-classic",
+    re: /\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,255}\b/g,
+    classify: (m) => ({
+      provider: "github",
+      severity: "critical",
+      envName: "GITHUB_TOKEN",
+      kind: m[1] === "ghp" ? "GitHub classic personal access token (broad scope)" : "GitHub OAuth/app token",
+    }),
+  },
+  {
+    id: "aws-access-key",
+    re: /\b(AKIA|ASIA)[0-9A-Z]{16}\b/g,
+    classify: (m) => ({
+      provider: "aws",
+      severity: m[1] === "ASIA" ? "high" : "critical",
+      envName: "AWS_ACCESS_KEY_ID",
+      kind: m[1] === "ASIA" ? "AWS temporary access key ID (ASIA — short-lived, rotate anyway)" : "AWS long-lived access key ID",
+    }),
+  },
+  {
+    id: "stripe-live",
+    re: /\b(sk|rk)_live_[A-Za-z0-9]{16,99}\b/g,
+    classify: () => ({ provider: "stripe", severity: "critical", envName: "STRIPE_SECRET_KEY", kind: "Stripe LIVE secret key — real money moves with this" }),
+  },
+  {
+    id: "stripe-test",
+    re: /\b(sk|rk)_test_[A-Za-z0-9]{16,99}\b/g,
+    classify: () => ({ provider: "stripe", severity: "medium", envName: "STRIPE_SECRET_KEY", kind: "Stripe TEST secret key (no real money, still rotate — it proves the live key may be nearby)" }),
+  },
+  {
+    id: "stripe-publishable",
+    re: /\bpk_(live|test)_[A-Za-z0-9]{16,99}\b/g,
+    classify: () => ({ provider: "stripe", severity: "info", envName: "STRIPE_PUBLISHABLE_KEY", kind: "Stripe publishable key — public by design, safe in client code" }),
+  },
+  {
+    id: "anthropic",
+    re: /\bsk-ant-[A-Za-z0-9_-]{20,200}\b/g,
+    classify: () => ({ provider: "anthropic", severity: "high", envName: "ANTHROPIC_API_KEY", kind: "Anthropic API key" }),
+  },
+  {
+    id: "openai",
+    re: /\bsk-(?:proj-)?[A-Za-z0-9_-]{20,200}\b/g,
+    classify: () => ({ provider: "openai", severity: "high", envName: "OPENAI_API_KEY", kind: "OpenAI API key" }),
+  },
+  {
+    id: "slack-token",
+    re: /\bxox[baprs]-[A-Za-z0-9-]{10,100}\b/g,
+    classify: () => ({ provider: "slack", severity: "high", envName: "SLACK_TOKEN", kind: "Slack token" }),
+  },
+  {
+    id: "slack-webhook",
+    re: /https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/]{20,120}/g,
+    classify: () => ({ provider: "slack", severity: "medium", envName: "SLACK_WEBHOOK_URL", kind: "Slack incoming webhook URL" }),
+  },
+  {
+    id: "discord-webhook",
+    re: /https:\/\/(?:discord\.com|discordapp\.com)\/api\/webhooks\/\d+\/[A-Za-z0-9_-]{20,120}/g,
+    classify: () => ({ provider: "discord", severity: "medium", envName: "DISCORD_WEBHOOK_URL", kind: "Discord webhook URL" }),
+  },
+  {
+    id: "google-api-key",
+    re: /\bAIza[0-9A-Za-z_-]{35}\b/g,
+    classify: (m, ctx) => {
+      if (ctx.firebaseContext) {
+        return { provider: "firebase", severity: "info", envName: "FIREBASE_API_KEY", kind: "Firebase web apiKey — public by design, it only identifies the project. Protect data with security rules, not by hiding this." };
+      }
+      return { provider: "google", severity: "medium", envName: "GOOGLE_API_KEY", kind: "Google API key — restrict it by API + app, or rotate if it is an unrestricted server key" };
+    },
+  },
+  {
+    id: "jwt",
+    re: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g,
+    classify: (m, ctx) => {
+      const payload = decodeJwtPayload(m[0]);
+      const role = payload && typeof payload.role === "string" ? payload.role : null;
+      const iss = payload && typeof payload.iss === "string" ? payload.iss : "";
+      if (role === "service_role") {
+        return { provider: "supabase", severity: "critical", envName: "SUPABASE_SERVICE_ROLE_KEY", kind: "Supabase service_role key — bypasses Row Level Security, full database access. Never ship this to a browser or app." };
+      }
+      if (role === "anon") {
+        return { provider: "supabase", severity: "info", envName: "SUPABASE_ANON_KEY", kind: "Supabase anon key — public by design IF Row Level Security is enabled on every table. Check RLS before trusting this." };
+      }
+      if (/supabase/i.test(iss)) {
+        return { provider: "supabase", severity: "review", envName: "SUPABASE_KEY", kind: "Supabase JWT with an unrecognised role — check whether it is service_role in the dashboard" };
+      }
+      return { provider: "jwt", severity: "review", envName: "JWT_TOKEN", kind: "JWT found — could be a live session/service token, or a harmless example. Review before sharing." };
+    },
+  },
+  {
+    id: "connection-string",
+    re: /\b(postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp):\/\/[^\s:'"@\/]+:([^\s'"@\/]{4,})@[^\s'"\/]+/g,
+    classify: (m) => ({
+      provider: "connection-string",
+      severity: "critical",
+      envName: "DATABASE_URL",
+      kind: `Connection string with an embedded password (${m[1]})`,
+      secretGroup: 2,
+    }),
+  },
+];
+
+const SECRET_NAME_RE = /(api[_-]?key|secret|token|password|passwd|pwd|auth|credential|private[_-]?key|access[_-]?key|client[_-]?secret|service[_-]?role|signing|encryption[_-]?key|webhook)/i;
+const CLOUDFLARE_NAME_RE = /(cloudflare|cf[_-]?(api)?[_-]?token|wrangler)/i;
+
+function lineAndCol(text, index) {
+  let line = 1;
+  let lineStart = 0;
+  for (let i = 0; i < index && i < text.length; i++) {
+    if (text[i] === "\n") { line++; lineStart = i + 1; }
+  }
+  return { line, column: index - lineStart + 1 };
+}
+
+function replacementFor(kind, envName, text, start, end) {
+  // Returns {start, end, text} describing the cleaned-copy substitution.
+  const before = text[start - 1];
+  const after = text[end];
+  const quoted = (before === '"' || before === "'" || before === "`") && after === before;
+  if (kind === "env") return { start, end, text: "" };
+  if (kind === "js" && quoted) return { start: start - 1, end: end + 1, text: `process.env.${envName}` };
+  if (kind === "python" && quoted) return { start: start - 1, end: end + 1, text: `os.environ["${envName}"]` };
+  if (quoted) return { start, end, text: `\${${envName}}` };
+  return { start, end, text: `\${${envName}}` };
+}
+
+function scanText(file, text) {
+  const findings = [];
+  const ignored = [];
+  const kind = fileKind(file);
+  const fixture = isFixturePath(file);
+  const lockfile = isLockfile(file);
+  const firebaseContext = /firebase|initializeApp|firebaseConfig/i.test(text);
+  const claimed = []; // [start,end] spans already reported, to avoid duplicates
+
+  const overlaps = (s, e) => claimed.some(([cs, ce]) => s < ce && e > cs);
+
+  function addFinding({ start, end, secretStart, secretEnd, provider, severity, envName, kindLabel, fix }) {
+    const secret = text.slice(secretStart, secretEnd);
+    const { line, column } = lineAndCol(text, start);
+    const p = PROVIDERS[provider] || PROVIDERS.generic;
+    const finalEnv = toEnvName(envName, p.envName);
+    const repl = replacementFor(kind, finalEnv, text, secretStart, secretEnd);
+    const finding = {
+      file,
+      line,
+      column,
+      provider,
+      providerLabel: p.label,
+      kind: kindLabel,
+      severity,
+      envName: finalEnv,
+      masked: maskSecret(secret),
+      rotateUrl: p.rotateUrl,
+      rotateSteps: p.rotateSteps,
+      fix: fix || `Move it to an environment variable (${finalEnv}) and rotate the leaked value first — cleaning the file does not un-leak it.`,
+      _secretStart: secretStart,
+      _secretEnd: secretEnd,
+      _repl: repl,
+    };
+    if (fixture) {
+      ignored.push({ file, line, masked: finding.masked, reason: `test/fixture/example path — assumed fake (${kindLabel}). Verify these are not real values.` });
+      return;
+    }
+    findings.push(finding);
+    claimed.push([start, end]);
+  }
+
+  function addIgnored(index, value, reason) {
+    const { line } = lineAndCol(text, index);
+    ignored.push({ file, line, masked: maskSecret(value), reason });
+  }
+
+  // 1) Provider signatures
+  for (const sig of SIGNATURES) {
+    sig.re.lastIndex = 0;
+    let m;
+    while ((m = sig.re.exec(text)) !== null) {
+      const start = m.index;
+      const end = start + m[0].length;
+      if (overlaps(start, end)) continue;
+      const c = sig.classify(m, { firebaseContext });
+      let secretStart = start;
+      let secretEnd = end;
+      if (c.secretGroup && m[c.secretGroup]) {
+        const gi = m[0].indexOf(m[c.secretGroup]);
+        secretStart = start + gi;
+        secretEnd = secretStart + m[c.secretGroup].length;
+      }
+      // Env name from an assignment on the same line, when present.
+      const lineStart = text.lastIndexOf("\n", start) + 1;
+      const beforeOnLine = text.slice(lineStart, start);
+      const assign = beforeOnLine.match(/([A-Za-z0-9_.-]+)\s*[:=]\s*["'`]?\s*$/);
+      const envName = assign ? toEnvName(assign[1], c.envName) : c.envName;
+      addFinding({
+        start, end, secretStart, secretEnd,
+        provider: c.provider, severity: c.severity, envName, kindLabel: c.kind,
+      });
+    }
+  }
+
+  // 2) Cloudflare tokens (context-gated: 40-char token near a Cloudflare name)
+  {
+    const re = /\b([A-Za-z0-9_-]{40})\b/g;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const start = m.index;
+      const end = start + m[0].length;
+      if (overlaps(start, end)) continue;
+      const window = text.slice(Math.max(0, start - 120), start);
+      if (!CLOUDFLARE_NAME_RE.test(window) && kind !== "wrangler") continue;
+      if (trapReason("cloudflare", m[1])) continue;
+      if (charClasses(m[1]) < 2) continue;
+      addFinding({
+        start, end, secretStart: start, secretEnd: end,
+        provider: "cloudflare", severity: "critical", envName: "CLOUDFLARE_API_TOKEN",
+        kindLabel: "Cloudflare API token (40-character token next to a Cloudflare reference)",
+      });
+    }
+  }
+
+  // 3) wrangler.toml [vars] — plain vars are visible in the dashboard & repo
+  if (kind === "wrangler") {
+    const varsMatch = text.match(/\[vars\]([\s\S]*?)(?=\n\[|$)/);
+    if (varsMatch) {
+      const base = text.indexOf(varsMatch[0]);
+      const entryRe = /^([A-Za-z0-9_]+)\s*=\s*"([^"]*)"/gm;
+      let m;
+      while ((m = entryRe.exec(varsMatch[1])) !== null) {
+        const name = m[1];
+        const value = m[2];
+        const vStart = base + varsMatch[0].indexOf(m[0]) + m[0].indexOf(value);
+        const vEnd = vStart + value.length;
+        if (overlaps(vStart, vEnd)) continue;
+        const trap = trapReason(name, value);
+        if (trap) { addIgnored(vStart, value, trap); continue; }
+        const secretLike = SECRET_NAME_RE.test(name) || (value.length >= 16 && shannonEntropy(value) >= 3.5 && charClasses(value) >= 2);
+        if (!secretLike) continue;
+        addFinding({
+          start: vStart, end: vEnd, secretStart: vStart, secretEnd: vEnd,
+          provider: "cloudflare", severity: "high", envName: toEnvName(name, "WRANGLER_SECRET"),
+          kindLabel: `Secret-looking value in wrangler.toml [vars] (${name}) — [vars] are plain text, visible to anyone with repo or dashboard access`,
+          fix: `Remove ${name} from [vars] and set it as an encrypted secret instead: wrangler secret put ${toEnvName(name, "SECRET")}. Then rotate the value — it has been sitting in plain text.`,
+        });
+      }
+    }
+  }
+
+  // 4) Assignments: KEY = "value" / KEY: "value" / .env KEY=value
+  if (!lockfile) {
+    const assignRe = /["']?([A-Za-z0-9_.-]+)["']?\s*[:=]\s*(?:"([^"\n]{4,})"|'([^'\n]{4,})'|([^\s#\n]{4,}))/g;
+    let m;
+    while ((m = assignRe.exec(text)) !== null) {
+      const name = m[1];
+      const value = m[2] ?? m[3] ?? m[4] ?? "";
+      if (!value) continue;
+      const quoted = m[2] !== undefined || m[3] !== undefined;
+      if (!quoted) {
+        // Unquoted values are only literal secrets in env/config syntax.
+        // In JS/Python/JSON an unquoted right-hand side is a code expression
+        // (variable, call, regex), never a hard-coded secret.
+        if (kind === "js" || kind === "python" || kind === "json") continue;
+        if (/[();{}\[\]]/.test(value) || value.startsWith("/")) continue;
+        if (!/^[A-Za-z0-9_\-./+=:@%~]+$/.test(value)) continue;
+        // Shell/text: only shouty ENV_STYLE names count as assignments.
+        if (kind === "text" && !/^[A-Z][A-Z0-9_]*$/.test(name)) continue;
+      }
+      const vStart = m.index + m[0].indexOf(value);
+      const vEnd = vStart + value.length;
+      if (overlaps(vStart, vEnd)) continue;
+      const secretName = SECRET_NAME_RE.test(name);
+      const inEnvFile = kind === "env";
+      if (!secretName && !inEnvFile) continue;
+      if (/^(https?|wss?):\/\//i.test(value) && !/:[^/@]+@/.test(value)) {
+        if (secretName) addIgnored(vStart, value, "plain URL without embedded credentials");
+        continue;
+      }
+      const trap = trapReason(name, value);
+      if (trap) { addIgnored(vStart, value, trap); continue; }
+      if (/^(process\.env|os\.environ|import\.meta\.env|Deno\.env|\$\{|%[A-Z_]+%)/.test(value)) {
+        addIgnored(vStart, value, "environment-variable reference, not a literal secret");
+        continue;
+      }
+      const entropy = shannonEntropy(value);
+      const classes = charClasses(value);
+      const looksSecret = value.length >= 12 && entropy >= 3.2 && classes >= 2;
+      const awsSecretShape = /aws/i.test(name) && /^[A-Za-z0-9/+=]{40}$/.test(value);
+      if (awsSecretShape) {
+        addFinding({
+          start: vStart, end: vEnd, secretStart: vStart, secretEnd: vEnd,
+          provider: "aws", severity: "critical", envName: "AWS_SECRET_ACCESS_KEY",
+          kindLabel: "AWS secret access key (40-character value in an AWS secret field)",
+        });
+        continue;
+      }
+      if (inEnvFile && secretName && value.length >= 8) {
+        addFinding({
+          start: vStart, end: vEnd, secretStart: vStart, secretEnd: vEnd,
+          provider: "generic",
+          severity: /(password|secret|private|service_role)/i.test(name) ? "critical" : "high",
+          envName: toEnvName(name, "SECRET_VALUE"),
+          kindLabel: `Secret in a .env file (${name}) — fine locally, critical if this file is committed or shared`,
+          fix: `Keep ${toEnvName(name, "SECRET_VALUE")} only in your local .env, add .env to .gitignore, and rotate the value if this file was ever committed or sent anywhere.`,
+        });
+        continue;
+      }
+      if (secretName && looksSecret) {
+        addFinding({
+          start: vStart, end: vEnd, secretStart: vStart, secretEnd: vEnd,
+          provider: "generic",
+          severity: /(password|secret|private)/i.test(name) ? "high" : "medium",
+          envName: toEnvName(name, "SECRET_VALUE"),
+          kindLabel: `Hard-coded value in a secret-named field (${name})`,
+        });
+        continue;
+      }
+      if (secretName && value.length >= 8 && !looksSecret) {
+        addIgnored(vStart, value, "secret-named field but low-entropy/short value — likely a label or setting, not a credential");
+      }
+    }
+  } else {
+    ignored.push({ file, line: 1, masked: "", reason: "lockfile — integrity hashes are not secrets; generic checks skipped for this file" });
+  }
+
+  // 5) Split string concatenation that joins into a known secret prefix
+  {
+    const re = /(["'`])([A-Za-z0-9_-]{2,})\1\s*\+\s*(["'`])([A-Za-z0-9_-]{2,})\3/g;
+    const prefixes = ["sk_live_", "sk_test_", "rk_live_", "ghp_", "gho_", "github_pat_", "AKIA", "ASIA", "AIza", "xoxb-", "xoxp-", "sk-ant-", "sk-proj-"];
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const joined = m[2] + m[4];
+      if (!prefixes.some((p) => joined.startsWith(p) || p.startsWith(joined))) continue;
+      const start = m.index;
+      const end = start + m[0].length;
+      if (overlaps(start, end)) continue;
+      addFinding({
+        start, end, secretStart: start, secretEnd: end,
+        provider: "generic", severity: "review", envName: "SECRET_VALUE",
+        kindLabel: "Split string concatenation that joins into a secret prefix — a common way secrets hide from simple scanners. Review the joined value.",
+        fix: "Replace the concatenated literal with a single environment variable and rotate the value if the joined string is a real credential.",
+      });
+    }
+  }
+
+  findings.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || a.line - b.line);
+  return { findings, ignored };
+}
+
+function scanFiles(entries) {
+  // entries: [{file, text}]
+  const allFindings = [];
+  const allIgnored = [];
+  const byFile = new Map();
+  for (const { file, text } of entries) {
+    const r = scanText(file, text);
+    byFile.set(file, r);
+    allFindings.push(...r.findings);
+    allIgnored.push(...r.ignored);
+  }
+  allFindings.sort((a, b) =>
+    SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
+    String(a.file).localeCompare(String(b.file)) ||
+    a.line - b.line
+  );
+  const counts = { critical: 0, high: 0, medium: 0, review: 0, info: 0 };
+  for (const f of allFindings) counts[f.severity]++;
+  return { findings: allFindings, ignored: allIgnored, byFile, counts };
+}
+
+function redactText(text, findingsForFile) {
+  const actionable = findingsForFile.filter((f) => f.severity !== "info");
+  const sorted = [...actionable].sort((a, b) => b._repl.start - a._repl.start);
+  let out = text;
+  for (const f of sorted) {
+    out = out.slice(0, f._repl.start) + f._repl.text + out.slice(f._repl.end);
+  }
+  return out;
+}
+
+function publicFinding(f) {
+  const { _secretStart, _secretEnd, _repl, ...pub } = f;
+  return pub;
+}
+
+function buildReport(result) {
+  return {
+    tool: "secret-sweeper",
+    generatedLocally: true,
+    counts: result.counts,
+    findings: result.findings.map(publicFinding),
+    ignored: result.ignored,
+  };
+}
+
+function buildPreventionPack(result) {
+  const findings = result.findings.filter((f) => f.severity !== "info");
+  const envNames = [...new Set(findings.map((f) => f.envName))].sort();
+  const leakedFiles = [...new Set(findings.map((f) => String(f.file).replace(/\\/g, "/")))].sort();
+
+  const gitignoreLines = [
+    "# Added by Secret Sweeper — keep secrets out of git",
+    ".env",
+    ".env.*",
+    "!.env.example",
+    "*.pem",
+    "*.key",
+    "id_rsa*",
+    "credentials.json",
+    "service-account*.json",
+  ];
+  for (const f of leakedFiles) {
+    if (!/^\.env/.test(f)) gitignoreLines.push(f);
+  }
+
+  const envExample = [
+    "# Copy to .env and fill in real values locally. Never commit .env.",
+    ...envNames.map((n) => `${n}=`),
+    "",
+  ].join("\n");
+
+  const preCommit = [
+    "# .pre-commit-config.yaml — blocks commits that contain secrets",
+    "# Requires: pip install pre-commit && pre-commit install",
+    "repos:",
+    "  - repo: https://github.com/gitleaks/gitleaks",
+    "    rev: v8.21.2 # check the gitleaks releases page for a newer version",
+    "    hooks:",
+    "      - id: gitleaks",
+    "",
+  ].join("\n");
+
+  const workflow = [
+    "# .github/workflows/secret-sweep.yml — scans every push and pull request",
+    "name: Secret Sweep",
+    "on: [push, pull_request]",
+    "jobs:",
+    "  gitleaks:",
+    "    runs-on: ubuntu-latest",
+    "    steps:",
+    "      - uses: actions/checkout@v4",
+    "        with:",
+    "          fetch-depth: 0",
+    "      - uses: gitleaks/gitleaks-action@v2",
+    "        env:",
+    "          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}",
+    "",
+  ].join("\n");
+
+  return {
+    ".gitignore.additions": gitignoreLines.join("\n") + "\n",
+    ".env.example": envExample,
+    ".pre-commit-config.yaml": preCommit,
+    ".github/workflows/secret-sweep.yml": workflow,
+  };
+}
+
+const SecretSweeperCore = {
+  scanText,
+  scanFiles,
+  redactText,
+  buildReport,
+  buildPreventionPack,
+  maskSecret,
+  isPlaceholder,
+  SEVERITY_ORDER,
+};
+</script>
+<script>
+(function () {
+  const core = SecretSweeperCore;
+  const $ = (id) => document.getElementById(id);
+  let lastEntries = [];
+  let lastResult = null;
+
+  // Sample secrets are stored reversed and assembled at runtime, so this page
+  // itself contains no valid-shaped credential.
+  const rev = (s) => s.split("").reverse().join("");
+  const S = {
+    stripe: rev("f5E3dB9aC2olYKvZe2Kx7H15_evil_ks"),
+    gh: rev("8r7Q6p5O4n3M2l1K0j9I8h7G6f5E4d3C2b1A_phg"),
+    google: rev("vutsrqponmlkjihgfedcba0987654321DySazIA"),
+    dbpass: rev("dr0wssaPt3rc3S"),
+    jwtSvc: rev("c2lnbmF0dXJl") // placeholder replaced below
+  };
+  function fakeJwt(role) {
+    const b64 = (o) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    return b64({ alg: "HS256", typ: "JWT" }) + "." + b64({ role: role, iss: "supabase" }) + "." + rev("erutangis");
+  }
+
+  $("sampleLeaky").addEventListener("click", () => {
+    $("pasteName").value = "src/config.js";
+    $("paste").value = [
+      "// TODO: move these to env before launch",
+      'const stripeKey = "' + S.stripe + '";',
+      'const ghToken = "' + S.gh + '";',
+      'const supabaseService = "' + fakeJwt("service_role") + '";',
+      'const firebaseConfig = { apiKey: "' + S.google + '", authDomain: "demo.firebaseapp.com" };',
+      'const db = "postgres://appuser:' + S.dbpass + '@db.internal:5432/app";',
+      'const sessionId = "550e8400-e29b-41d4-a716-446655440000";',
+      'const apiKey = "your_api_key_here";'
+    ].join("\n");
+  });
+  $("sampleClean").addEventListener("click", () => {
+    $("pasteName").value = "src/clean.js";
+    $("paste").value = [
+      "const stripeKey = process.env.STRIPE_SECRET_KEY;",
+      "const ghToken = process.env.GITHUB_TOKEN;",
+      'const sessionId = "550e8400-e29b-41d4-a716-446655440000";',
+      'console.log("ready");'
+    ].join("\n");
+  });
+
+  function download(name, text) {
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name.split("/").pop();
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function render(entries) {
+    lastEntries = entries;
+    const result = core.scanFiles(entries);
+    lastResult = result;
+    const el = $("results");
+    const c = result.counts;
+    let html = '<div class="card"><h2 style="margin-top:0">Sweep result</h2>';
+    html += '<div class="counts">' +
+      ["critical", "high", "medium", "review", "info"].map((s) => '<span class="pill ' + s + '">' + c[s] + " " + s + "</span>").join("") +
+      "</div>";
+    if (result.findings.length === 0) {
+      html += '<div class="clean-msg">✅ No secrets found in ' + entries.length + ' file(s). Clean to share — before making a repo public, also scan its git history with gitleaks (the prevention pack below sets that up).</div>';
+    } else {
+      html += "<p><strong>Rotate in this order</strong> — live production credentials first. Cleaning a file does not un-leak a value; rotation is step one.</p>";
+      result.findings.forEach((f, i) => {
+        html += '<div class="finding ' + f.severity + '"><h3>' + (i + 1) + ". [" + f.severity.toUpperCase() + "] " + esc(f.kind) + "</h3>";
+        html += '<div class="meta">' + esc(f.file) + ":" + f.line + " · value " + esc(f.masked) + " · env " + esc(f.envName) + "</div>";
+        html += "<p><strong>Rotate:</strong> " + esc(f.rotateSteps) + (f.rotateUrl ? ' <a href="' + esc(f.rotateUrl) + '" target="_blank" rel="noopener">Open provider console ↗</a>' : "") + "</p>";
+        html += "<p><strong>Fix:</strong> " + esc(f.fix) + "</p></div>";
+      });
+    }
+    if (result.ignored.length) {
+      html += "<h3>Ignored, with reasons (" + result.ignored.length + ")</h3><ul class=\"ignored\">";
+      result.ignored.slice(0, 40).forEach((ig) => {
+        html += "<li>" + esc(ig.file) + ":" + ig.line + " " + esc(ig.masked) + " — " + esc(ig.reason) + "</li>";
+      });
+      html += "</ul>";
+    }
+    html += '<div class="downloads"><h3>Downloads</h3>';
+    entries.forEach((e) => {
+      const r = result.byFile.get(e.file);
+      if (r && r.findings.some((f) => f.severity !== "info")) {
+        html += '<button class="secondary" data-clean="' + esc(e.file) + '">Cleaned copy: ' + esc(e.file.split("/").pop()) + "</button>";
+      }
+    });
+    html += '<button class="secondary" data-pack=".gitignore.additions">.gitignore additions</button>';
+    html += '<button class="secondary" data-pack=".env.example">.env.example</button>';
+    html += '<button class="secondary" data-pack=".pre-commit-config.yaml">pre-commit config</button>';
+    html += '<button class="secondary" data-pack=".github/workflows/secret-sweep.yml">GitHub Actions workflow</button>';
+    html += '<button class="secondary" data-report="1">JSON report (masked)</button>';
+    html += "</div></div>";
+    el.innerHTML = html;
+    el.querySelectorAll("[data-clean]").forEach((b) => b.addEventListener("click", () => {
+      const e = lastEntries.find((x) => x.file === b.getAttribute("data-clean"));
+      const r = lastResult.byFile.get(e.file);
+      download(e.file, core.redactText(e.text, r.findings));
+    }));
+    el.querySelectorAll("[data-pack]").forEach((b) => b.addEventListener("click", () => {
+      const pack = core.buildPreventionPack(lastResult);
+      download(b.getAttribute("data-pack"), pack[b.getAttribute("data-pack")]);
+    }));
+    el.querySelectorAll("[data-report]").forEach((b) => b.addEventListener("click", () => {
+      download("secret-sweeper-report.json", JSON.stringify(core.buildReport(lastResult), null, 2));
+    }));
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  $("scanPaste").addEventListener("click", () => {
+    const name = $("pasteName").value.trim() || "pasted-file.txt";
+    render([{ file: name, text: $("paste").value }]);
+  });
+
+  const BINARY_EXT = /\.(png|jpe?g|gif|webp|ico|pdf|gz|tar|mp4|mp3|wav|woff2?|ttf|otf|exe|dll|so|dylib|class|jar|wasm|bin|dat)$/i;
+  const MAX_FILES = 200;
+  const MAX_TOTAL = 10 * 1024 * 1024;
+  const MAX_ONE = 2 * 1024 * 1024;
+
+  async function readZip(file) {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    // Find End Of Central Directory
+    let eocd = -1;
+    for (let i = buf.length - 22; i >= 0 && i >= buf.length - 22 - 65536; i--) {
+      if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error("not a ZIP file");
+    const count = view.getUint16(eocd + 10, true);
+    let off = view.getUint32(eocd + 16, true);
+    const entries = [];
+    let total = 0;
+    const dec = new TextDecoder();
+    for (let n = 0; n < count && entries.length < MAX_FILES; n++) {
+      if (view.getUint32(off, true) !== 0x02014b50) break;
+      const method = view.getUint16(off + 10, true);
+      const compSize = view.getUint32(off + 20, true);
+      const uncompSize = view.getUint32(off + 24, true);
+      const nameLen = view.getUint16(off + 28, true);
+      const extraLen = view.getUint16(off + 30, true);
+      const commentLen = view.getUint16(off + 32, true);
+      const localOff = view.getUint32(off + 42, true);
+      const name = dec.decode(buf.subarray(off + 46, off + 46 + nameLen));
+      off += 46 + nameLen + extraLen + commentLen;
+      if (name.endsWith("/") || name.includes("..") || name.startsWith("/") || BINARY_EXT.test(name)) continue;
+      if (uncompSize > MAX_ONE || total + uncompSize > MAX_TOTAL) continue;
+      const lNameLen = view.getUint16(localOff + 26, true);
+      const lExtraLen = view.getUint16(localOff + 28, true);
+      const dataStart = localOff + 30 + lNameLen + lExtraLen;
+      const comp = buf.subarray(dataStart, dataStart + compSize);
+      let text;
+      if (method === 0) {
+        text = dec.decode(comp);
+      } else if (method === 8) {
+        const stream = new DecompressionStream("deflate-raw");
+        const out = await new Response(new Blob([comp]).stream().pipeThrough(stream)).arrayBuffer();
+        if (out.byteLength > MAX_ONE) continue;
+        text = dec.decode(out);
+      } else continue;
+      if (text.includes("\u0000")) continue;
+      total += text.length;
+      entries.push({ file: name, text });
+    }
+    return entries;
+  }
+
+  $("scanFiles").addEventListener("click", async () => {
+    const files = [...$("files").files];
+    if (!files.length) { $("fileStatus").textContent = "Choose at least one file first."; return; }
+    $("fileStatus").textContent = "Reading locally…";
+    const entries = [];
+    let skipped = 0;
+    try {
+      for (const f of files.slice(0, MAX_FILES)) {
+        if (/\.zip$/i.test(f.name)) {
+          entries.push(...await readZip(f));
+        } else if (BINARY_EXT.test(f.name) || f.size > MAX_ONE) {
+          skipped++;
+        } else {
+          const text = await f.text();
+          if (text.includes("\u0000")) { skipped++; continue; }
+          entries.push({ file: f.name, text });
+        }
+      }
+      $("fileStatus").textContent = "Swept " + entries.length + " file(s)" + (skipped ? ", skipped " + skipped + " binary/oversized" : "") + ". Nothing was uploaded.";
+      if (entries.length) render(entries);
+    } catch (e) {
+      $("fileStatus").textContent = "Could not read that file: " + e.message;
+    }
+  });
+})();
+</script>
+</body>
+</html>
